@@ -13,7 +13,7 @@ declare module '@sharkord/plugin-builder' {
 }
 
 declare module '@sharkord/plugin-sdk' {
-  export const PLUGIN_SDK_VERSION: 2;
+  export const PLUGIN_SDK_VERSION: 3;
 
   export enum PluginSlot {
     CONNECT_SCREEN = 'connect_screen',
@@ -92,10 +92,11 @@ declare module '@sharkord/plugin-sdk' {
     debug: (...args: unknown[]) => void;
     error: (...args: unknown[]) => void;
     events: {
+      // SDK v3: host scopes events per plugin, so `setting:set` no longer
+      // carries `pluginId` (the handler only receives its own plugin's events).
       on: (
         event: string,
         handler: (payload: {
-          pluginId?: string;
           key?: string;
           value?: unknown;
           channelId?: number;
@@ -106,6 +107,14 @@ declare module '@sharkord/plugin-sdk' {
         handler: (payload: unknown) => void | Promise<void>
       ) => void;
     };
+    tasks: {
+      register: (task: {
+        name: string;
+        intervalMs: number;
+        executes: (signal: AbortSignal) => void | Promise<void>;
+      }) => () => void;
+    };
+    signal: AbortSignal;
     messages: {
       send: (
         channelId: number,

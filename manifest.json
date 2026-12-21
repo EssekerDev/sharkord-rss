@@ -5,6 +5,6 @@
   "description": "Subscribe to RSS/Atom feeds and automatically post new articles to text channels.",
   "homepage": "https://github.com/EssekerDev/sharkord-rss",
   "logo": "https://raw.githubusercontent.com/EssekerDev/sharkord-rss/main/logo.png",
-  "sdkVersion": 2,
-  "version": "0.2.1"
+  "sdkVersion": 3,
+  "version": "0.3.0"
 }

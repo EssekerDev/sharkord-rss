@@ -97,7 +97,7 @@ const statuses = new Map<string, FeedStatus>();
 const seenArticles = new Map<string, Set<string>>();
 let settingsRef: FeedSettings | undefined;
 let dataPathRef: string | undefined;
-let intervalId: ReturnType<typeof setInterval> | undefined;
+let cancelPollTask: (() => void) | undefined;
 let polling = false;
 let settingsSnapshot = '';
 // Cache of the raw settings value seen during the last sync. The scheduler tick
@@ -1095,9 +1095,10 @@ const syncFeedsFromSettings = async (
 // We pass `payload.value` straight through so the sync sees the fresh JSON
 // even if Sharkord's settings store has not finished committing yet.
 const registerSettingsListener = (ctx: RssContext): void => {
+  // SDK v3: the host scopes events per plugin, so the handler only receives
+  // its own plugin's `setting:set` events — no `pluginId` filter needed.
   unsubscribeSettings = ctx.events.on('setting:set', async (payload) => {
     if (payload.key !== FEEDS_SETTING) return;
-    if (payload.pluginId && payload.pluginId !== ctx.pluginId) return;
 
     ctx.logger.debug('RSS settings update event received; syncing feeds now.');
     await runSerialized(() => syncFeedsFromSettings(ctx, payload.value));
@@ -1232,20 +1233,29 @@ const onLoad = async (ctx: RssContext): Promise<void> => {
     });
   });
 
-  intervalId = setInterval(() => {
-    pollDueFeeds(ctx).catch((error) => ctx.logger.error('RSS polling loop failed', error));
-  }, POLL_TICK_MS);
+  // SDK v3: register the poll loop as a named task so the host can show it
+  // in the admin UI and auto-cancel it on unload. The returned function is
+  // kept so onUnload can cancel it explicitly before tearing down state.
+  cancelPollTask = ctx.tasks.register({
+    name: 'poll-feeds',
+    intervalMs: POLL_TICK_MS,
+    executes: async () => {
+      await pollDueFeeds(ctx).catch((error) =>
+        ctx.logger.error('RSS polling loop failed', error)
+      );
+    }
+  });
 };
 
 // Unload must release timers and listeners because Sharkord can disable or
 // reload plugins without restarting the whole server process.
 const onUnload = async (ctx: UnloadPluginContext): Promise<void> => {
-  if (intervalId) clearInterval(intervalId);
+  cancelPollTask?.();
+  cancelPollTask = undefined;
   unsubscribeSettings?.();
   unsubscribeSettings = undefined;
   unsubscribeChannelDeleted?.();
   unsubscribeChannelDeleted = undefined;
-  intervalId = undefined;
   polling = false;
   settingsSnapshot = '';
   rawSnapshot = '';
